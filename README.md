@@ -32,6 +32,12 @@ Native VNC authentication, physical DECwindows desktop sharing and basic remote 
 | Remote screen unlock and reconnect | Further validation required |
 | VAX | Future target; not built or tested |
 
+## Working remote desktop — 7 December 2026
+
+![TightVNC Viewer on Windows 11 displaying the native OpenVMS Alpha DECwindows CDE desktop with two DECterm windows and a keyboard test](images/alpha-vnc-desktop.webp)
+
+*Actual screenshot from the successful AlphaStation session, showing the physical DECwindows desktop in TightVNC Viewer and the DECterm keyboard test. Resized for the README.*
+
 ## Development platform
 
 - DEC AlphaStation 255, 233 MHz
