@@ -147,3 +147,50 @@ Use DCL OPEN/WRITE and one WRITE per source line if transferring this candidate 
 6. Consider pixel caching (-ncache) only after basic functionality is stable.
 
 Keep the last known compiled executable and original source versions available for rollback. This remains an Alpha-only experiment; VAX support has not been demonstrated.
+
+
+## Evening development update — 7 December 2026, 20:01
+
+The native QIO candidate compiled without reported errors or warnings. MMK did not notice the changed header automatically; /FORCE was verified to work. The executable X11VNC.EXE;3 contained the FIONBIO diagnostic string, and VNCSERVER.OLB;2 contained all 32 modules. Subsequent forced links also succeeded.
+
+Add instrumentation to VMS_NONBLOCK.H immediately before the channel validity check (EDT line 15 in the original candidate):
+```text
+INSERT 15;fprintf(stderr,"VMS_NONBLOCK: sock=%d chan=%d errno=%d\n",sock,chan,errno);
+EXIT
+```
+
+Observed socket descriptor 4, native channel 512 (0x0200), errno 2 on first connection and 81 on subsequent attempts. No QIO failure diagnostic appeared. The first helper apparently returns successfully; actual non-blocking semantics remain unverified. Errno may be stale.
+
+Display startup confirmed LOCAL _WSA7:, indexed 8-bit PseudoColor, framebuffer depth/bpp/stride 8/8/1920, read rate approximately 1 MB/sec, XTEST available, RECORD/FBPM/DPMS unavailable and Xinerama library unavailable. TCP port 5900 listens and incoming connections arrive. Raw TightVNC encoding did not resolve the socket failure.
+
+### Additional client initialization call
+
+A full source search identified another fcntl(sock, F_SETFL, O_NONBLOCK) in RFBSERVER.C, in client initialization. HTTPD.C contains two additional non-blocking sequences, deferred because HTTP service is not required. CLEANUP.C and UNIXPW.C contain different descriptor operations and must not be blindly replaced.
+
+An attempted RFBSERVER patch added the header and changed the log label but **did not replace the actual fcntl call**. The latest source search proved this:
+```c
+#include "VMS_NONBLOCK.H"
+      if (fcntl(sock, F_SETFL, O_NONBLOCK) < 0) {
+        rfbLogPerror("rfbNewClient: vms_nonblock failed");
+```
+
+This explains the observed log: one VMS_NONBLOCK diagnostic followed by the incoming connection and rfbNewClient failure. RFBSERVER.OBJ contained the QIO diagnostic, and the final executable contained two records matching VMS_NONBLOCK, but string presence does not prove that the helper is called.
+
+### Next corrective step (pending test)
+
+From LIBVNCSERVER, edit RFBSERVER.C:
+```text
+SUBSTITUTE|fcntl(sock, F_SETFL, O_NONBLOCK)|vms_nonblock(sock)|WHOLE
+EXIT
+```
+Require one substitution and inspect the actual source before compiling. Then:
+```dcl
+MMK/FORCE/MACRO=("CFLAGS=/INCLUDE=([],[-],ZLIB,JPEG)/FLOAT=IEEE/IEEE=DENORM/DEFINE=(HAVE_CONFIG_H)/NOOPTIMIZE/NODEBUG") RFBSERVER.OBJ
+LIBRARY/REPLACE VNCSERVER.OLB RFBSERVER.OBJ
+SET DEFAULT [-.X11VNC]
+MMK/FORCE X11VNC.EXE
+SET DISPLAY/CREATE/TRANSPORT=LOCAL/NODE=0/SERVER=0/SCREEN=0
+X11VNC -usepw -noshm -forever -rfbport 5900
+```
+
+Expect two helper invocations per accepted client if both call sites execute. Verify authentication and desktop access before declaring success. Native QIO ABI and C runtime non-blocking behaviour remain to be independently tested. No successful VNC session has yet been demonstrated.
