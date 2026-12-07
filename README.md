@@ -8,7 +8,9 @@ Share the actual physical DECwindows desktop with a modern VNC viewer, rather th
 
 ## Status — 7 December 2026
 
-**Development snapshot, not a working remote desktop release.**
+**First functional Alpha development milestone — 7 December 2026.**
+
+Native VNC authentication, physical DECwindows desktop sharing and basic remote input have now been demonstrated on the AlphaStation. The proposed milestone name is v0.1.0-alpha; no formal release or binary distribution has been created.
 
 | Milestone | Result |
 |---|---|
@@ -22,8 +24,12 @@ Share the actual physical DECwindows desktop with a modern VNC viewer, rather th
 | Local X11 framebuffer initialization | Passed in server startup |
 | TCP port 5900 | Listening |
 | Incoming Windows client | Connection received |
-| Non-blocking socket setup | Native QIO helper compiled; remaining RFBSERVER fcntl call identified |
-| Authentication, desktop updates, keyboard/mouse | Not yet demonstrated |
+| Non-blocking socket setup | Native QIO helper used at both client initialization stages; successful session observed |
+| RFB 3.8 and VNC authentication | Passed |
+| Physical desktop updates | Demonstrated |
+| Remote mouse movement | XTEST confirmed |
+| Basic keyboard input | DECterm test demonstrated |
+| Remote screen unlock and reconnect | Further validation required |
 | VAX | Future target; not built or tested |
 
 ## Development platform
@@ -44,7 +50,7 @@ flowchart LR
     Z[zlib 1.2.3] --> C
     J[JPEG 6b] --> C
     C <-->|RFB over TCP 5900| D[Windows TightVNC Viewer]
-    D -. keyboard and mouse, pending validation .-> B
+    D -. keyboard and mouse via XTEST .-> B
 ```
 
 Xming remains useful for separately displayed applications. The VNC server does not require inbound TCP port 6000 on the Alpha when using LOCAL X11 transport.
@@ -56,7 +62,7 @@ Xming remains useful for separately displayed applications. The VNC server does 
 
 ## Running the current build
 
-The following is the tested startup sequence, not a claim that a complete VNC session works:
+The following startup sequence established the first successful remote display session:
 
 ```dcl
 X11VNC :== $DKA0:[ROYED.X11VNC.X11VNC-0_9_4.X11VNC]X11VNC.EXE
@@ -66,15 +72,15 @@ SET DISPLAY/CREATE/TRANSPORT=LOCAL/NODE=0/SERVER=0/SCREEN=0
 X11VNC -usepw -noshm -forever -rfbport 5900
 ```
 
-Adjust local paths and account names to suit your installation. Connect TightVNC Viewer to the Alpha's LAN IP followed by `::5900`. The current build accepts incoming TCP connections. The native QIO helper runs for the first socket operation without reporting failure, but RFBSERVER.C still contains an unpatched fcntl call despite an earlier attempted substitution. Correcting and testing that call is the immediate next step. Non-blocking behaviour, authentication and desktop access remain unverified. See the evening update in the socket compatibility journal.
+Adjust local paths and account names to suit your installation. Connect TightVNC Viewer to the Alpha's LAN IP followed by `::5900`. Both non-blocking socket setup calls now use the native QIO helper. The first successful VNC session was recorded at 20:05 on 7 December 2026, followed by a DECterm keyboard test. Use the diagnostic options in the socket compatibility journal only for troubleshooting, never when entering real passwords.
 
 **Security:** this is legacy experimental software. Use only an isolated or trusted LAN, restrict access to the intended client, and do not expose port 5900 to the internet. Classic VNC password authentication does not encrypt the desktop session. Never commit password files.
 
 ## Roadmap
 
-1. Verify native TCP/IP non-blocking socket control and C runtime interoperability.
-2. Complete RFB handshake and password authentication.
-3. Verify framebuffer updates, keyboard and mouse, reconnects and stability.
+1. Preserve the successful source and executable; independently validate the native QIO ABI and non-blocking semantics.
+2. Confirm remote screen unlocking, modifier keys, mouse buttons, reconnects and stability.
+3. Remove temporary diagnostics and evaluate Tight encoding, colour fidelity and performance.
 4. Package repeatable build and startup procedures.
 5. Investigate VAX compatibility independently.
 
