@@ -1,0 +1,149 @@
+# Non-blocking socket compatibility investigation
+
+## Observations on 7 December 2026
+
+Original server startup reported:
+
+```text
+The VNC desktop is: alpha1.mshome.net:0
+PORT=5900
+```
+
+TightVNC Viewer attempted to connect, but the server reported:
+
+```text
+rfbCheckFds: fcntl: function not implemented
+```
+
+The three non-blocking calls in LIBVNCSERVER/SOCKETS.C use fcntl with F_SETFL and O_NONBLOCK. The first patch replaced all three with a compatibility helper. It compiled and linked, but did not complete the connection.
+
+## First patch: ioctl (compiled, runtime failure persists)
+
+From the LIBVNCSERVER directory:
+
+```dcl
+COPY SOCKETS.C SOCKETS_ORIGINAL.C
+EDIT/EDT/COMMAND=NL: SOCKETS.C
+```
+
+At the EDT command prompt:
+
+```text
+SUBSTITUTE|fcntl(sock, F_SETFL, O_NONBLOCK)|vms_nonblock(sock)|WHOLE
+SUBSTITUTE|fcntl(rfbScreen->inetdSock, F_SETFL, O_NONBLOCK)|vms_nonblock(rfbScreen->inetdSock)|WHOLE
+EXIT
+```
+
+Two substitutions and one substitution respectively. An attempted multiline insertion corrupted the file; recovery used COPY SOCKETS.C;2 SOCKETS.C;0. Version 4 was the recovered file; version 5 added the header at the beginning using EDT:
+
+```text
+INSERT 1;#include "VMS_NONBLOCK.H"
+EXIT
+```
+
+The original helper was created with DCL:
+
+```dcl
+OPEN/WRITE OUT VMS_NONBLOCK.H
+WRITE OUT "#include <ioctl.h>"
+WRITE OUT "static int vms_nonblock(int sock)"
+WRITE OUT "{ int enabled = 1; return ioctl(sock, FIONBIO, &enabled); }"
+CLOSE OUT
+```
+
+SEARCH SOCKETS.C "VMS_NONBLOCK" confirmed the include and three call sites. The source compiled without diagnostics.
+
+```dcl
+MMK/MACRO=("CFLAGS=/INCLUDE=([],[-],ZLIB,JPEG)/FLOAT=IEEE/IEEE=DENORM/DEFINE=(HAVE_CONFIG_H)/NOOPTIMIZE/NODEBUG") SOCKETS.OBJ
+LIBRARY/REPLACE VNCSERVER.OLB SOCKETS.OBJ
+SET DEFAULT [-.X11VNC]
+RENAME X11VNC.EXE X11VNC_OLD.EXE
+MMK
+```
+
+The rename was necessary because MMK did not relink automatically when the library changed. The forced link completed without warnings.
+
+On retry, the server logged an incoming client connection followed by:
+
+```text
+fcntl failed: function not implemented
+```
+
+The original diagnostic labels still say fcntl even though the calls have been replaced. SEARCH across the active LibVNCServer C files showed all three replacements; original calls remain only in the backup source. This suggests the ioctl path also fails, but the exact failing operation still needs instrumentation. Do not bypass non-blocking setup by falsely returning success.
+
+## Native TCP/IP investigation
+
+The C runtime header library contains:
+
+```c
+int decc$get_sdc(int __descrip_no);
+```
+
+Searching a binary TLB produced control characters; use LIBRARY/EXTRACT on the appropriate header module instead when needed.
+
+Attempting to extract TCPIP$INETDEF from SYS$STARLET_C.TLB failed with LBR-E-KEYNOTFND. The header was found as a standalone file:
+
+```dcl
+DIRECTORY SYS$LIBRARY:TCPIP*.*H
+DIRECTORY SYS$COMMON:[SYSLIB]TCPIP*.*TLB
+SEARCH SYS$LIBRARY:TCPIP$INETDEF.H "IOCTL","FIONBIO","item_list","ioctl_comm"
+```
+
+Observed files: TCPIP$INETDEF.H, TCPIP$RPCXDR.H, TCPIP$TEMPLATES.TLB.
+
+Observed definitions:
+
+```c
+#define INET$C_IOCTL 2
+#define TCPIP$C_IOCTL 2
+#define FIONBIO -2147195266
+```
+
+## Second patch: native QIO candidate (NOT TESTED)
+
+The following is the experimental helper proposed immediately before the repository was created. It is preserved as a historical candidate, not as a validated implementation. In particular, the IOCTL request layout, item-list format, pointer sizes/alignment, P5 argument convention and interaction with the C runtime need verification against the TCP/IP V5.3 programming manual and a minimal socket test before relying on it. No compiler or runtime results have been reported for this candidate.
+
+```c
+#include <stdio.h>
+#include <errno.h>
+#include <starlet.h>
+#include <iodef.h>
+#include <tcpip$inetdef.h>
+extern int decc$get_sdc(int);
+
+static int vms_nonblock(int sock)
+{
+    int enabled = 1;
+    int chan = decc$get_sdc(sock);
+    unsigned int status;
+    unsigned short iosb[4] = {0};
+    struct { unsigned int cmd; void *addr; } req;
+    struct { unsigned short len, type; void *addr; } item;
+    if (chan < 0) return -1;
+    req.cmd = FIONBIO;
+    req.addr = &enabled;
+    item.len = sizeof(req);
+    item.type = TCPIP$C_IOCTL;
+    item.addr = &req;
+    status = sys$qiow(0,chan,IO$_SETMODE,iosb,0,0,0,0,0,0,&item,0);
+    if (!(status & 1) || !(iosb[0] & 1)) {
+        printf("FIONBIO: QIO=%08X IOSB=%04X\n",status,iosb[0]);
+        errno = EIO;
+        return -1;
+    }
+    return 0;
+}
+```
+
+Use DCL OPEN/WRITE and one WRITE per source line if transferring this candidate for controlled testing. Force a rebuild of SOCKETS.OBJ if the makefile does not notice the changed header; inspect object timestamps. Do not assume MMK/FORCE availability without checking local MMK help. Replace the library module and force a fresh executable link as above.
+
+## Next validation steps
+
+1. Verify documented native QIO argument ABI on TCP/IP V5.3, including actual channel value and status semantics.
+2. Test non-blocking setup independently on listening and accepted sockets; log QIO status and IOSB status.
+3. Verify that C runtime recv/read on a socket with no data returns promptly with the correct would-block indication.
+4. Update misleading fcntl error labels and retry x11vnc in foreground.
+5. Verify RFB negotiation, authentication, framebuffer updates, input and reconnect.
+6. Consider pixel caching (-ncache) only after basic functionality is stable.
+
+Keep the last known compiled executable and original source versions available for rollback. This remains an Alpha-only experiment; VAX support has not been demonstrated.
