@@ -194,3 +194,46 @@ X11VNC -usepw -noshm -forever -rfbport 5900
 ```
 
 Expect two helper invocations per accepted client if both call sites execute. Verify authentication and desktop access before declaring success. Native QIO ABI and C runtime non-blocking behaviour remain to be independently tested. No successful VNC session has yet been demonstrated.
+
+
+## Successful Alpha session — 7 December 2026, 20:05
+
+After correcting the remaining RFBSERVER.C call, both invocations of the native helper appeared in the runtime log:
+
+```text
+VMS_NONBLOCK: sock=4 chan=512 errno=2
+Got connection from client
+VMS_NONBLOCK: sock=4 chan=512 errno=2
+Client Protocol Version 3.8
+Protocol version sent 3.8, using 3.8
+rfbProcessClientSecurityType: executing handler for type 2
+Using raw encoding for client
+```
+
+VNC password authentication completed and TightVNC displayed the actual Compaq DECwindows lock screen. The server reported 834.2 KB/sec effective network rate, 2.0 ms latency and approximately 1 MB/sec framebuffer read speed. These are observations from one session, not a benchmark. Native QIO works sufficiently for the demonstrated RFB session; independent ABI and non-blocking tests remain desirable.
+
+## Remote input investigation and successful DECterm demonstration
+
+Initially the operator could not enter the DECwindows unlock password remotely. TightVNC view-only was unchecked. Mouse debugging demonstrated XTestFakeMotionEvent followed by XQueryPointer returning matching coordinates. Keyboard debugging initially produced no keyboard callbacks. Source inspection confirmed screen->kbdAddEvent = keyboard, the TCP rfbKeyEvent handler with its !cl->viewOnly permission check, and XTEST enabled with XKB disabled.
+
+The diagnostic test procedure proposed adding a message at each rfbKeyEvent case in RFBSERVER.C, preserving the existing permission check:
+
+```text
+SUBSTITUTE|case rfbKeyEvent:|case rfbKeyEvent: rfbLog("RFB KEY EVENT: viewOnly=%d\n",cl->viewOnly);|WHOLE
+```
+
+Verify substitutions, rebuild RFBSERVER.OBJ with MMK/FORCE, replace the library module and force relinking. The diagnostic startup command proposed was:
+
+```dcl
+X11VNC -usepw -noshm -forever -rfbport 5900 -noxkb -input KMB -debug_keyboard
+```
+
+Never enter actual passwords with keyboard debugging enabled. The diagnostic patch and options were proposed; the exact final invocation and patch application were not independently captured.
+
+The subsequent operator screenshots show the same unlocked CDE desktop on the physical AlphaStation monitor and Windows TightVNC Viewer, including the DECterm test text:
+
+```text
+$ test keyboard 12345 qwerty
+```
+
+This establishes the first functional remote desktop and basic keyboard demonstration. The exact cause of the earlier missing keyboard events is not yet proven, and remote unlocking itself, mouse buttons, modifiers, reconnects and extended stability remain to be explicitly validated. Preserve the working local executable and source versions before further changes. No VAX build has been attempted.
