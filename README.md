@@ -22,7 +22,7 @@ Share the actual physical DECwindows desktop with a modern VNC viewer, rather th
 | Local X11 framebuffer initialization | Passed in server startup |
 | TCP port 5900 | Listening |
 | Incoming Windows client | Connection received |
-| Non-blocking socket setup | Runtime failure; under investigation |
+| Non-blocking socket setup | Native QIO helper compiled; remaining RFBSERVER fcntl call identified |
 | Authentication, desktop updates, keyboard/mouse | Not yet demonstrated |
 | VAX | Future target; not built or tested |
 
@@ -66,7 +66,7 @@ SET DISPLAY/CREATE/TRANSPORT=LOCAL/NODE=0/SERVER=0/SCREEN=0
 X11VNC -usepw -noshm -forever -rfbport 5900
 ```
 
-Adjust local paths and account names to suit your installation. Connect TightVNC Viewer to the Alpha's LAN IP followed by `::5900`. The current build accepts an incoming TCP connection but fails during socket configuration.
+Adjust local paths and account names to suit your installation. Connect TightVNC Viewer to the Alpha's LAN IP followed by `::5900`. The current build accepts incoming TCP connections. The native QIO helper runs for the first socket operation without reporting failure, but RFBSERVER.C still contains an unpatched fcntl call despite an earlier attempted substitution. Correcting and testing that call is the immediate next step. Non-blocking behaviour, authentication and desktop access remain unverified. See the evening update in the socket compatibility journal.
 
 **Security:** this is legacy experimental software. Use only an isolated or trusted LAN, restrict access to the intended client, and do not expose port 5900 to the internet. Classic VNC password authentication does not encrypt the desktop session. Never commit password files.
 
