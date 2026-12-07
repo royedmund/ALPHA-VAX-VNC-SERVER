@@ -55,7 +55,21 @@ flowchart LR
 
 Xming remains useful for separately displayed applications. The VNC server does not require inbound TCP port 6000 on the Alpha when using LOCAL X11 transport.
 
+## Software downloads
+
+The historical packages used for this build are:
+
+- [X11VNC 0.9.4 OpenVMS source ZIP](https://vaxvms.org/X11VNC-0_9_4.ZIP)
+- [MMK 3.9-9](https://www.digiater.nl/openvms/freeware/v70/mmk/mmk.zip)
+- [zlib 1.2.3](https://www.digiater.nl/openvms/decus/vmslt06a/vu/zlib-1_2_3.zip)
+- [JPEG 6b for OpenVMS](https://www.digiater.nl/openvms/decus/vmslt02a/vu/libjpeg-6b-vms.zip)
+- [TightVNC Viewer](https://www.tightvnc.com/download.php) for Windows
+
+LibVNCServer and LibVNCClient are included in the historical X11VNC source kit. See the [download and required modifications guide](docs/DOWNLOADS-AND-PATCHES.md) for provenance, archive availability caveats and the consolidated patch checklist. Original archives have not been re-downloaded or checksum-verified.
+
 ## Documentation
+
+- [Software downloads and required modifications](docs/DOWNLOADS-AND-PATCHES.md)
 
 - [Build and troubleshooting journal](docs/BUILD-ALPHA.md)
 - [Socket compatibility investigation](docs/SOCKET-COMPATIBILITY.md)
