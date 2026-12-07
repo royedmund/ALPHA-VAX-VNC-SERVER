@@ -71,6 +71,7 @@ LibVNCServer and LibVNCClient are included in the historical X11VNC source kit. 
 
 - [Software downloads and required modifications](docs/DOWNLOADS-AND-PATCHES.md)
 
+- [Build deviations from the original OpenVMS instructions](docs/BUILD-DEVIATIONS.md)
 - [Build and troubleshooting journal](docs/BUILD-ALPHA.md)
 - [Socket compatibility investigation](docs/SOCKET-COMPATIBILITY.md)
 
